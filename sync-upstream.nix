@@ -4,6 +4,7 @@ pkgs.writeShellApplication {
   name = "pi-codex-conversion-sync-upstream";
   runtimeInputs = with pkgs; [
     coreutils
+    git
     jq
     nix
     nodejs
@@ -20,15 +21,33 @@ pkgs.writeShellApplication {
       tmpdir=$(mktemp -d)
       trap 'rm -rf "$tmpdir"' EXIT
 
-      metadata=$(npm view "$package_name" version gitHead --json)
+      metadata=$(npm view "$package_name@latest" --json)
       version=$(jq -r '.version // empty' <<< "$metadata")
       rev=$(jq -r '.gitHead // empty' <<< "$metadata")
       [[ -n "$version" ]] || {
         echo "Failed to determine the latest npm version of $package_name" >&2
         exit 1
       }
+
+      if [[ -z "$rev" ]]; then
+        tag="refs/tags/$package_name@$version"
+        if ! refs=$(git ls-remote --exit-code "https://github.com/$repository.git" "$tag" "$tag^{}"); then
+          echo "The npm release $package_name@$version has no gitHead and its release tag could not be resolved" >&2
+          exit 1
+        fi
+
+        while read -r object ref; do
+          if [[ "$ref" == "$tag^{}" ]]; then
+            rev=$object
+            break
+          elif [[ "$ref" == "$tag" ]]; then
+            rev=$object
+          fi
+        done <<< "$refs"
+      fi
+
       [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || {
-        echo "The npm release $package_name@$version has no valid gitHead" >&2
+        echo "The npm release $package_name@$version has no valid source revision" >&2
         exit 1
       }
 
@@ -45,7 +64,7 @@ pkgs.writeShellApplication {
 
       source_version=$(jq -r .version "$upstream_package/package.json")
       [[ "$source_version" == "$version" ]] || {
-        echo "npm reports $version, but its gitHead contains $source_version" >&2
+        echo "npm reports $version, but source revision $rev contains $source_version" >&2
         exit 1
       }
 
