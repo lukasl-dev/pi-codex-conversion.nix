@@ -5,12 +5,8 @@
   fetchurl,
   rustPlatform,
   pkg-config,
-  cmake,
   openssl,
-  alsa-lib,
-  libopus,
   typescript-go,
-  bun,
   src,
   packageSrc,
   version,
@@ -58,7 +54,7 @@ let
     ])
     // {
       scripts = (upstreamPackageJson.scripts or { }) // {
-        build = "tsgo --noCheck -p tsconfig.build.json && bun run build:host-settings";
+        build = "tsgo --noCheck -p tsconfig.build.json";
       };
     };
 
@@ -76,37 +72,13 @@ let
 
     doCheck = false;
   };
-
-  voice = rustPlatform.buildRustPackage {
-    pname = "pi-codex-conversion-voice";
-    inherit version;
-
-    src = "${packageSrc}/src/voice/rust";
-    cargoDeps = importCargoLock {
-      lockFile = "${packageSrc}/src/voice/rust/Cargo.lock";
-    };
-
-    nativeBuildInputs = [
-      pkg-config
-      cmake
-    ];
-    buildInputs = lib.optionals stdenv.hostPlatform.isLinux [
-      alsa-lib
-      libopus
-    ];
-
-    doCheck = false;
-  };
 in
 buildNpmPackage {
   pname = "pi-codex-conversion";
   inherit version src npmDepsHash;
   sourceRoot = "source/packages/pi-codex-conversion";
 
-  nativeBuildInputs = [
-    typescript-go
-    bun
-  ];
+  nativeBuildInputs = [ typescript-go ];
   makeCacheWritable = true;
   npmFlags = [
     "--legacy-peer-deps"
@@ -143,7 +115,6 @@ buildNpmPackage {
       tsconfig.build.json \
       CHANGELOG.md \
       README.md \
-      UPSTREAM_SYNC.md \
       LICENSE \
       node_modules \
       $out/
@@ -151,14 +122,12 @@ buildNpmPackage {
     rm -rf \
       $out/src/tools/apply-patch/bin/* \
       $out/src/tools/exec/bin/* \
-      $out/src/tools/view-image/bin/* \
-      $out/src/voice/bin/*
+      $out/src/tools/view-image/bin/*
 
     mkdir -p \
       $out/src/tools/apply-patch/bin/${platformArch} \
       $out/src/tools/exec/bin/${platformArch} \
-      $out/src/tools/view-image/bin/${platformArch} \
-      $out/src/voice/bin/${platformArch}
+      $out/src/tools/view-image/bin/${platformArch}
 
     cp ${tools}/bin/apply_patch \
       $out/src/tools/apply-patch/bin/${platformArch}/apply_patch
@@ -166,8 +135,6 @@ buildNpmPackage {
       $out/src/tools/exec/bin/${platformArch}/exec_bridge
     cp ${tools}/bin/view_image \
       $out/src/tools/view-image/bin/${platformArch}/view_image
-    cp ${voice}/bin/pi-codex-voice \
-      $out/src/voice/bin/${platformArch}/pi-codex-voice
 
     runHook postInstall
   '';
